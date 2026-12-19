@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Your real secrets. Never put this on GitHub.
+.env
+.env.local
+
+# Editor and system junk
+.vscode/
+.DS_Store
+*.log
