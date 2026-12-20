@@ -42,12 +42,62 @@ const td = (align, extra = {}) => ({
   ...extra,
 })
 
-function Section({ title, children }) {
+function Section({ title, children, keepTogether = true }) {
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 8, breakInside: 'avoid' }}>
+    <section
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        breakInside: keepTogether ? 'avoid' : 'auto',
+      }}
+    >
       <h2 className="field-label" style={{ padding: '0 2px' }}>{title}</h2>
       {children}
     </section>
+  )
+}
+
+// The two overlapping circles from the favicon.
+function Logo({ size = 28 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="11" cy="15" r="9" fill="#2B5BD7" />
+      <circle cx="19" cy="15" r="9" fill="#B84F08" fillOpacity="0.85" />
+    </svg>
+  )
+}
+
+// A row of small overlapping coloured circles, one per person.
+function AvatarStack({ ids, memberById, indexById, everyone }) {
+  const max = 6
+  const shown = ids.slice(0, max)
+  const extra = ids.length - shown.length
+  const names = ids.map((id) => memberById[id]?.name ?? 'Someone').join(', ')
+
+  return (
+    <span role="img" aria-label={names} style={{ display: 'inline-flex', alignItems: 'center' }}>
+      {shown.map((id, i) => (
+        <span
+          key={id}
+          title={memberById[id]?.name}
+          style={{
+            marginLeft: i === 0 ? 0 : -6,
+            border: '2px solid #fff',
+            borderRadius: '50%',
+            display: 'flex',
+          }}
+        >
+          <Avatar name={memberById[id]?.name} index={indexById[id] ?? 0} size={24} />
+        </span>
+      ))}
+      {extra > 0 && (
+        <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>+{extra}</span>
+      )}
+      {everyone && (
+        <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Everyone</span>
+      )}
+    </span>
   )
 }
 
@@ -164,8 +214,11 @@ export default function Summary() {
     dateRange = `${formatDate(days[0].key)} to ${formatDate(days[days.length - 1].key, true)}`
   }
 
-  const biggest = expenses.reduce((best, e) => (!best || e.amount_paise > best.amount_paise ? e : best), null)
-  const createdOn = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+  const now = new Date()
+  const createdDate = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const createdTime = now
+    .toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+    .toUpperCase()
 
   return (
     <div className="screen">
@@ -182,12 +235,40 @@ export default function Summary() {
       <TripTabs groupId={groupId} active="summary" />
 
       <div className="screen-body" style={{ gap: 18, paddingTop: 16 }}>
-        {/* title, shows on the PDF too */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h1 className="display" style={{ fontSize: 32, lineHeight: 1.1 }}>{groupName}</h1>
-          <p className="muted" style={{ fontSize: 14 }}>
-            {dateRange} · {members.length} {members.length === 1 ? 'friend' : 'friends'}
-          </p>
+        {/* header: trip name on the left, Trip Group brand at the top right */}
+        <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h1 className="display" style={{ fontSize: 32, lineHeight: 1.1 }}>{groupName}</h1>
+            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
+              {members.length} {members.length === 1 ? 'friend' : 'friends'}
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+            <Logo />
+            <span className="display" style={{ fontSize: 18, fontWeight: 700 }}>Trip Group</span>
+          </div>
+        </header>
+
+        {/* date and time */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '10px 28px',
+            paddingBottom: 16,
+            borderBottom: '1px solid var(--line)',
+          }}
+        >
+          {[
+            ['Trip dates', dateRange],
+            ['Date', createdDate],
+            ['Time', createdTime],
+          ].map(([label, value]) => (
+            <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span className="muted" style={{ fontSize: 12 }}>{label}</span>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{value}</span>
+            </div>
+          ))}
         </div>
 
         {/* headline numbers */}
@@ -216,13 +297,6 @@ export default function Summary() {
             </span>
           </div>
         </div>
-
-        {biggest && (
-          <p className="muted" style={{ fontSize: 14 }}>
-            Biggest expense: <strong style={{ color: 'var(--ink)' }}>{biggest.description}</strong>{' '}
-            ({formatRupees(biggest.amount_paise)}), paid by {memberById[biggest.paid_by]?.name ?? 'someone'}.
-          </p>
-        )}
 
         {/* per person */}
         <Section title="Who paid what">
@@ -293,35 +367,69 @@ export default function Summary() {
         </Section>
 
         {/* every expense, oldest first */}
-        <Section title="Every expense, day by day">
+        <Section title="Every expense, day by day" keepTogether={false}>
           {days.length === 0 && <p className="muted" style={{ fontSize: 14 }}>No expenses yet.</p>}
           {days.map((day) => (
-            <div key={day.key} style={{ display: 'flex', flexDirection: 'column', gap: 6, breakInside: 'avoid' }}>
+            <div key={day.key} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 4px 0' }}>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{formatDay(day.key)}</span>
                 <span className="muted" style={{ fontSize: 13 }}>{formatRupees(day.total)}</span>
               </div>
               <div className="card">
-                {day.items.map((e) => (
-                  <div key={e.id} className="row" style={{ minHeight: 50 }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 500 }}>{e.description}</div>
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        Paid by {memberById[e.paid_by]?.name ?? 'someone'} · split {e.splits.length}{' '}
-                        {e.splits.length === 1 ? 'way' : 'ways'}
-                        {e.is_flagged && <span className="owe"> · flagged</span>}
+                {day.items.map((e, i) => {
+                  const payer = memberById[e.paid_by]
+                  const splitIds = e.splits
+                    .map((s) => s.member_id)
+                    .sort((a, b) => (indexById[a] ?? 0) - (indexById[b] ?? 0))
+
+                  return (
+                    <div
+                      key={e.id}
+                      style={{
+                        padding: '12px 14px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        breakInside: 'avoid',
+                        borderTop: i === 0 ? 'none' : '1px solid var(--line-soft)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+                        <span style={{ fontSize: 14, fontWeight: 500, minWidth: 0 }}>
+                          {e.description}
+                          {e.is_flagged && <span className="owe" style={{ fontSize: 12 }}> · flagged</span>}
+                        </span>
+                        <span style={{ fontSize: 14, fontWeight: 600, flex: 'none' }}>
+                          {formatRupees(e.amount_paise)}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 22px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span className="muted" style={{ fontSize: 12 }}>Paid by</span>
+                          <Avatar name={payer?.name} index={indexById[e.paid_by] ?? 0} size={24} />
+                          <span style={{ fontSize: 12 }}>{payer?.name ?? 'Someone'}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span className="muted" style={{ fontSize: 12 }}>Split with</span>
+                          <AvatarStack
+                            ids={splitIds}
+                            memberById={memberById}
+                            indexById={indexById}
+                            everyone={splitIds.length === members.length && members.length > 1}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <span style={{ fontSize: 14, fontWeight: 600 }}>{formatRupees(e.amount_paise)}</span>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           ))}
         </Section>
 
         <p className="muted" style={{ fontSize: 12 }}>
-          Created with Trip Group on {createdOn}. Balance = what a person paid minus their share of everything.
+          Balance = what a person paid, minus their share of everything.
         </p>
       </div>
 
