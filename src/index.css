@@ -269,3 +269,29 @@ p {
     transition: none !important;
   }
 }
+
+/* ---------- Printing / Save as PDF ---------- */
+@media print {
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .screen {
+    max-width: none;
+    min-height: 0;
+  }
+
+  .card {
+    box-shadow: none;
+    border: 1px solid var(--line);
+  }
+}

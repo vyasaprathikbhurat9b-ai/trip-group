@@ -7,6 +7,7 @@ import Join from "./pages/Join.jsx";
 import Group from "./pages/Group.jsx";
 import AddExpense from "./pages/AddExpense.jsx";
 import SettleUp from "./pages/SettleUp.jsx";
+import Summary from './pages/Summary.jsx'
 
 // Shows "Loading..." or an error until the silent sign-in has finished.
 function Gate({ status, message, children }) {
@@ -51,13 +52,14 @@ export default function App() {
   );
 
   return (
-    <Routes>
+      <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/new" element={gated(<NewGroup />)} />
       <Route path="/join/:code" element={gated(<Join />)} />
       <Route path="/g/:groupId" element={gated(<Group />)} />
       <Route path="/g/:groupId/add" element={gated(<AddExpense />)} />
       <Route path="/g/:groupId/settle" element={gated(<SettleUp />)} />
+      <Route path="/g/:groupId/summary" element={gated(<Summary />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

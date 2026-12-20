@@ -5,6 +5,7 @@ import { formatRupees } from '../lib/money.js'
 import { summarize } from '../lib/settle.js'
 import Avatar from '../components/Avatar.jsx'
 import ExpenseRow from '../components/ExpenseRow.jsx'
+import TripTabs from '../components/TripTabs.jsx'
 
 // ---------- date helpers ----------
 function toDateKey(date) {
@@ -117,7 +118,7 @@ function GroupView({ group, members, expenses, myUserId }) {
           ))}
         </div>
       </div>
-
+      <TripTabs groupId={group.id} active="expenses" />
       <div className="screen-body" style={{ gap: 10, paddingTop: 12 }}>
         {/* balance summary */}
         <div className="card" style={{ borderRadius: 20, padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
