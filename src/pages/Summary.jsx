@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ensureSession, supabase } from '../lib/supabase.js'
 import { formatRupees } from '../lib/money.js'
@@ -24,6 +24,28 @@ function formatDay(key) {
   })
 }
 
+// Each group gets one feel-good line. It's picked from the group id, so it
+// looks random but stays the same every time that group's summary is opened.
+function pickTagline(seed, count) {
+  const friends = count === 1 ? 'one friend' : `${count} friends`
+  const people = count === 1 ? '1 person' : `${count} people`
+
+  const lines = [
+    `A lifetime memory of ${friends}`,
+    `${people} and unlimited fun`,
+    'An unforgettable experience',
+    'Good company, great memories',
+    'Better together, every mile',
+    'Memories made, bills sorted',
+    'Same crew, new stories',
+    'One trip, endless stories',
+  ]
+
+  let hash = 0
+  for (const ch of String(seed)) hash = (hash * 31 + ch.charCodeAt(0)) % 100003
+  return lines[hash % lines.length]
+}
+
 const th = (align) => ({
   textAlign: align,
   padding: '10px 12px',
@@ -40,6 +62,19 @@ const td = (align, extra = {}) => ({
   fontSize: 14,
   borderBottom: '1px solid var(--line-soft)',
   ...extra,
+})
+
+// Cells of the expense table are a little tighter, so the name gets more room.
+const tight = { padding: '10px 10px', whiteSpace: 'nowrap' }
+
+const dayCell = (align) => ({
+  textAlign: align,
+  padding: '8px 10px',
+  fontSize: 12,
+  fontWeight: 600,
+  color: 'var(--muted)',
+  background: '#f3f1ea',
+  borderBottom: '1px solid var(--line-soft)',
 })
 
 function Section({ title, children, keepTogether = true }) {
@@ -69,7 +104,7 @@ function Logo({ size = 28 }) {
 }
 
 // A row of small overlapping coloured circles, one per person.
-function AvatarStack({ ids, memberById, indexById, everyone }) {
+function AvatarStack({ ids, memberById, indexById }) {
   const max = 6
   const shown = ids.slice(0, max)
   const extra = ids.length - shown.length
@@ -93,9 +128,6 @@ function AvatarStack({ ids, memberById, indexById, everyone }) {
       ))}
       {extra > 0 && (
         <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>+{extra}</span>
-      )}
-      {everyone && (
-        <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Everyone</span>
       )}
     </span>
   )
@@ -207,18 +239,14 @@ export default function Summary() {
     day.total += e.amount_paise
   }
 
-  let dateRange = 'No expenses yet'
+  let dateRange = ''
   if (days.length === 1) {
     dateRange = formatDate(days[0].key, true)
   } else if (days.length > 1) {
     dateRange = `${formatDate(days[0].key)} to ${formatDate(days[days.length - 1].key, true)}`
   }
 
-  const now = new Date()
-  const createdDate = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-  const createdTime = now
-    .toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
-    .toUpperCase()
+  const tagline = pickTagline(groupId, members.length)
 
   return (
     <div className="screen">
@@ -235,41 +263,20 @@ export default function Summary() {
       <TripTabs groupId={groupId} active="summary" />
 
       <div className="screen-body" style={{ gap: 18, paddingTop: 16 }}>
-        {/* header: trip name on the left, Trip Group brand at the top right */}
+        {/* header: trip name and tagline on the left, Trip Group brand at the top right */}
         <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h1 className="display" style={{ fontSize: 32, lineHeight: 1.1 }}>{groupName}</h1>
-            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-              {members.length} {members.length === 1 ? 'friend' : 'friends'}
-            </p>
+            <p style={{ fontSize: 15, fontWeight: 500, color: 'var(--primary)', marginTop: 6 }}>{tagline}</p>
+            {dateRange && (
+              <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>{dateRange}</p>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
             <Logo />
             <span className="display" style={{ fontSize: 18, fontWeight: 700 }}>Trip Group</span>
           </div>
         </header>
-
-        {/* date and time */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '10px 28px',
-            paddingBottom: 16,
-            borderBottom: '1px solid var(--line)',
-          }}
-        >
-          {[
-            ['Trip dates', dateRange],
-            ['Date', createdDate],
-            ['Time', createdTime],
-          ].map(([label, value]) => (
-            <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="muted" style={{ fontSize: 12 }}>{label}</span>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{value}</span>
-            </div>
-          ))}
-        </div>
 
         {/* headline numbers */}
         <div
@@ -366,66 +373,70 @@ export default function Summary() {
           </div>
         </Section>
 
-        {/* every expense, oldest first */}
+        {/* every expense, one table, oldest first */}
         <Section title="Every expense, day by day" keepTogether={false}>
           {days.length === 0 && <p className="muted" style={{ fontSize: 14 }}>No expenses yet.</p>}
-          {days.map((day) => (
-            <div key={day.key} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 4px 0' }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>{formatDay(day.key)}</span>
-                <span className="muted" style={{ fontSize: 13 }}>{formatRupees(day.total)}</span>
-              </div>
-              <div className="card">
-                {day.items.map((e, i) => {
-                  const payer = memberById[e.paid_by]
-                  const splitIds = e.splits
-                    .map((s) => s.member_id)
-                    .sort((a, b) => (indexById[a] ?? 0) - (indexById[b] ?? 0))
 
-                  return (
-                    <div
-                      key={e.id}
-                      style={{
-                        padding: '12px 14px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                        breakInside: 'avoid',
-                        borderTop: i === 0 ? 'none' : '1px solid var(--line-soft)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-                        <span style={{ fontSize: 14, fontWeight: 500, minWidth: 0 }}>
-                          {e.description}
-                          {e.is_flagged && <span className="owe" style={{ fontSize: 12 }}> · flagged</span>}
-                        </span>
-                        <span style={{ fontSize: 14, fontWeight: 600, flex: 'none' }}>
-                          {formatRupees(e.amount_paise)}
-                        </span>
-                      </div>
+          {days.length > 0 && (
+            <div className="card" style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ ...th('left'), padding: '10px 10px' }}>Name</th>
+                    <th scope="col" style={{ ...th('center'), ...tight }}>Paid by</th>
+                    <th scope="col" style={{ ...th('left'), ...tight }}>Split with</th>
+                    <th scope="col" style={{ ...th('right'), ...tight }}>Amt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map((day, dayIndex) => (
+                    <Fragment key={day.key}>
+                      <tr>
+                        <th scope="colgroup" colSpan={3} style={dayCell('left')}>{formatDay(day.key)}</th>
+                        <td style={dayCell('right')}>{formatRupees(day.total)}</td>
+                      </tr>
 
-                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 22px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className="muted" style={{ fontSize: 12 }}>Paid by</span>
-                          <Avatar name={payer?.name} index={indexById[e.paid_by] ?? 0} size={24} />
-                          <span style={{ fontSize: 12 }}>{payer?.name ?? 'Someone'}</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className="muted" style={{ fontSize: 12 }}>Split with</span>
-                          <AvatarStack
-                            ids={splitIds}
-                            memberById={memberById}
-                            indexById={indexById}
-                            everyone={splitIds.length === members.length && members.length > 1}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
+                      {day.items.map((e, i) => {
+                        const payer = memberById[e.paid_by]
+                        const splitIds = e.splits
+                          .map((s) => s.member_id)
+                          .sort((a, b) => (indexById[a] ?? 0) - (indexById[b] ?? 0))
+                        const isLast = dayIndex === days.length - 1 && i === day.items.length - 1
+                        const line = isLast ? 'none' : '1px solid var(--line-soft)'
+
+                        return (
+                          <tr key={e.id}>
+                            <th scope="row" style={td('left', { fontWeight: 500, padding: '10px 10px', borderBottom: line })}>
+                              {e.description}
+                              {e.is_flagged && (
+                                <span className="owe" style={{ fontSize: 12, fontWeight: 400 }}> · flagged</span>
+                              )}
+                            </th>
+                            <td style={td('center', { ...tight, borderBottom: line })}>
+                              <span
+                                role="img"
+                                aria-label={payer?.name ?? 'Someone'}
+                                title={payer?.name}
+                                style={{ display: 'inline-flex' }}
+                              >
+                                <Avatar name={payer?.name} index={indexById[e.paid_by] ?? 0} size={24} />
+                              </span>
+                            </td>
+                            <td style={td('left', { ...tight, borderBottom: line })}>
+                              <AvatarStack ids={splitIds} memberById={memberById} indexById={indexById} />
+                            </td>
+                            <td style={td('right', { ...tight, fontWeight: 600, borderBottom: line })}>
+                              {formatRupees(e.amount_paise)}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          )}
         </Section>
 
         <p className="muted" style={{ fontSize: 12 }}>
